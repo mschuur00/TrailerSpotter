@@ -3,9 +3,11 @@
 const prop = name => PropertiesService.getScriptProperties().getProperty(name);
 
 function parse(said) {
-  let s = String(said || '').replace(/(\d)\s+(?=\d)/g, '$1');
   let road = '';
-  s = s.replace(/\b([AN])[\s-]?(\d{1,3})\b/i, (m, letter, n) => { road = letter.toUpperCase() + n; return ' '; });
+  // Take the road out first, or "A 15 123" glues into trailer 15123
+  const s = String(said || '')
+    .replace(/\b([AN])[\s-]?(\d{1,3})\b/i, (m, letter, n) => { road = letter.toUpperCase() + n; return ' '; })
+    .replace(/(\d)\s+(?=\d)/g, '$1');
   const num = s.match(/\b\d{1,6}\b/);
   if (!num) return null;
   const rest = s.replace(num[0], ' ')

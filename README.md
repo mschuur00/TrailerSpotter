@@ -1,6 +1,6 @@
 # Trailer Spotter
 
-"Hey Siri, trailer spotted" zet een waarneming in een Google Sheet; `index.html` (GitHub Pages) toont ze als lijst en heatmap. Deze repo bevat alleen code, geen data of sleutels.
+"Hey Siri, trailer spotted" zet een waarneming in een Google Sheet; `index.html` (GitHub Pages) toont een heatmap, de meest geziene trailers, een paar opvallende feiten, een weekgrafiek en een paspoort per trailer (rekenwerk in `stats.js`). Deze repo bevat alleen code, geen data of sleutels.
 
 ## Instellen
 
