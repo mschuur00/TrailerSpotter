@@ -86,7 +86,20 @@
     return { spot, moment, far: far && far.km >= 1 ? far : null };
   }
 
-  const api = { dayNumber, chronological, km, travelled, ranking, perWeek, highlights };
+  // What was added since the previous visit. A reload within half an hour is the same visit.
+  function sinceVisit(sightings, stored, now) {
+    const key = s => `${s.n} ${s.date} ${s.time}`;
+    const same = stored && now - stored.at < 18e5;
+    const base = stored ? (same ? stored.base : { keys: stored.keys, at: stored.at }) : null;
+    const known = base && new Set(base.keys);
+    return {
+      store: { at: now, keys: sightings.map(key), base },
+      at: base && base.at,
+      added: base ? chronological(sightings).filter(s => !known.has(key(s))).reverse() : []
+    };
+  }
+
+  const api = { dayNumber, chronological, km, travelled, ranking, perWeek, highlights, sinceVisit };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Stats = api;
 })(this);

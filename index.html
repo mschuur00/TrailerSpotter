@@ -93,7 +93,7 @@ const press = (cls, action, ...kids) => {
   return b;
 };
 
-let all = [], ranked = [], showAll = false, homeScroll = 0, map, passMap;
+let visit, all = [], ranked = [], showAll = false, homeScroll = 0, map, passMap;
 
 const place = s => s.where || 'onbekende plek';
 // Falls back to the sheet's own text when the date format is unknown
@@ -132,6 +132,30 @@ function baseMap(id) {
 const fit = (m, points) => m.fitBounds(points.map(s => [s.lat, s.lon]), { padding: [30, 30], maxZoom: 13 });
 const popup = s => el('span', '', `Trailer ${s.n}, ${place(s)}, ${when(s)}`);
 
+// Kept per device; without storage (private mode) the block is simply left out
+function remember() {
+  const name = 'trailer-spotter-bezoek';
+  try {
+    const result = Stats.sinceVisit(all, JSON.parse(localStorage.getItem(name)), Date.now());
+    localStorage.setItem(name, JSON.stringify(result.store));
+    return result;
+  } catch (err) {
+    return { at: null, added: [] };
+  }
+}
+
+function newSince() {
+  if (!visit.at) return [];
+  const since = new Date(visit.at).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
+  const count = visit.added.length;
+  const summary = el('li', '', el('div', 'item', el('span', 'what',
+    count ? plural(count, 'nieuwe waarneming', 'nieuwe waarnemingen') : 'Niets nieuws',
+    el('small', '', `Vorige keer: ${since}`))));
+  const latest = visit.added.slice(0, 5).map(s => el('li', '', press('row', () => open(s.n),
+    el('span', 'what', el('strong', '', `Trailer ${s.n}`), el('small', '', `${place(s)}, ${when(s)}`)))));
+  return block('Sinds je vorige bezoek', el('ul', 'list', summary, ...latest));
+}
+
 function drawHome() {
   const weeks = Stats.perWeek(all, today(), 8)
     .map(w => ({ count: w.count, label: new Date(w.start * 864e5).toLocaleDateString('nl-NL', { day: 'numeric', month: 'numeric', timeZone: 'UTC' }) }));
@@ -154,6 +178,7 @@ function drawHome() {
 
   $('content').replaceChildren(
     figures([['waarnemingen', String(all.length)], ['trailers', String(ranked.length)], ['deze week', String(weeks[7].count)]]),
+    ...newSince(),
     ...block('Meest gezien', rows, ...(more ? [more] : [])),
     ...(notable.length ? block('Opvallend', el('ul', 'list', ...notable)) : []),
     ...block('Per week', el('div', 'chart', columns(weeks))));
@@ -234,6 +259,7 @@ function start() {
   ranked = Stats.ranking(all, today());
   const latest = Stats.chronological(all).pop();
   say(`Laatst gespot op ${when(latest)}`);
+  visit = remember();
   drawHome();
   history.scrollRestoration = 'manual';
   addEventListener('popstate', show);
