@@ -86,6 +86,15 @@
     return { spot, moment, far: far && far.km >= 1 ? far : null };
   }
 
+  // Today and the days before it, `length` days in total
+  function within(sightings, today, length) {
+    const now = dayNumber(today);
+    return sightings.filter(s => {
+      const d = dayNumber(s.date);
+      return d !== null && now - d < length;
+    });
+  }
+
   // What was added since the previous visit. A reload within half an hour is the same visit.
   function sinceVisit(sightings, stored, now) {
     const key = s => `${s.n} ${s.date} ${s.time}`;
@@ -99,7 +108,7 @@
     };
   }
 
-  const api = { dayNumber, chronological, km, travelled, ranking, perWeek, highlights, sinceVisit };
+  const api = { dayNumber, chronological, km, travelled, ranking, perWeek, highlights, within, sinceVisit };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Stats = api;
 })(this);

@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Trailer Spotter</title>
+<!-- No web manifest: its fixed start_url would drop the read code after the # -->
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Trailers">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
 <style>
   :root {
@@ -60,6 +65,13 @@
   .labels { display: flex; margin-top: 6px; }
   .labels span { flex: 1; text-align: center; }
 
+  .segments { display: flex; margin-top: 14px; padding: 2px; background: var(--line); border-radius: 10px; }
+  .segments button { flex: 1; min-height: 34px; border: 0; border-radius: 8px; background: none; font-size: .85rem; }
+  .segments button[aria-pressed="true"] { background: var(--card); font-weight: 600; }
+  input[type="search"] { width: 100%; min-height: 40px; margin-bottom: 10px; padding: 0 14px; font: inherit; color: inherit; background: var(--card); border: 0; border-radius: 12px; -webkit-appearance: none; appearance: none; }
+  input:focus-visible { outline: 2px solid var(--accent); }
+  .empty { padding: 16px; color: var(--mute); }
+
   .back { min-height: 44px; padding: 0 4px; background: none; border: 0; color: var(--accent); }
 </style>
 </head>
@@ -68,8 +80,19 @@
   <section id="home">
     <h1>Trailer Spotter</h1>
     <p id="status" class="mute" role="status">Laden…</p>
-    <div id="map" class="map" hidden></div>
-    <div id="content"></div>
+    <div id="data" hidden>
+      <div class="segments" role="group" aria-label="Periode">
+        <button type="button" data-days="7" aria-pressed="false">7 dagen</button>
+        <button type="button" data-days="30" aria-pressed="false">30 dagen</button>
+        <button type="button" data-days="0" aria-pressed="true">Alles</button>
+      </div>
+      <div id="map" class="map" hidden></div>
+      <div id="summary"></div>
+      <h2>Meest gezien</h2>
+      <input id="search" type="search" inputmode="numeric" placeholder="Zoek een trailernummer" aria-label="Zoek een trailernummer" autocomplete="off">
+      <div id="top" class="card"></div>
+      <div id="rest"></div>
+    </div>
   </section>
   <section id="passport" hidden></section>
 </main>
@@ -93,7 +116,7 @@ const press = (cls, action, ...kids) => {
   return b;
 };
 
-let visit, all = [], ranked = [], showAll = false, homeScroll = 0, map, passMap;
+let visit, all = [], ranked = [], days = 0, showAll = false, homeScroll = 0, map, layer, drawn, passMap;
 
 const place = s => s.where || 'onbekende plek';
 // Falls back to the sheet's own text when the date format is unknown
@@ -145,7 +168,7 @@ function remember() {
 }
 
 function newSince() {
-  if (!visit.at) return [];
+  if (!visit || !visit.at) return [];
   const since = new Date(visit.at).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
   const count = visit.added.length;
   const summary = el('li', '', el('div', 'item', el('span', 'what',
@@ -156,17 +179,31 @@ function newSince() {
   return block('Sinds je vorige bezoek', el('ul', 'list', summary, ...latest));
 }
 
+const shown = () => days ? Stats.within(all, today(), days) : all;
+
+// Searching always looks through everything; the period only shapes the top list
+function drawList() {
+  const query = $('search').value.replace(/\D/g, '');
+  const list = query
+    ? ranked.filter(t => String(t.n).includes(query)).sort((a, b) => (String(b.n) === query) - (String(a.n) === query))
+    : Stats.ranking(shown(), today());
+  const rows = el('ol', 'list', ...list.slice(0, query || showAll ? list.length : 5).map(t => el('li', '', press('row', () => open(t.n),
+    el('span', 'rank', String(t.rank)),
+    el('span', 'what', el('strong', '', `Trailer ${t.n}`), fresh(ranked.find(r => r.n === t.n)), el('small', '', `${place(t.last)}, ${day(t.last.date)}`)),
+    el('span', 'value', times(t.count))))));
+  const missing = query && !ranked.some(t => String(t.n) === query)
+    ? el('p', 'empty', `Trailer ${query} heb je nog niet gezien.`)
+    : !query && !list.length ? el('p', 'empty', 'Niets gespot in deze periode.') : null;
+  const more = !query && list.length > 5
+    ? press('link', () => { showAll = !showAll; drawList(); }, showAll ? 'Toon minder' : `Toon alle ${list.length}`)
+    : null;
+  $('top').replaceChildren(...[missing, rows, more].filter(Boolean));
+}
+
 function drawHome() {
   const weeks = Stats.perWeek(all, today(), 8)
     .map(w => ({ count: w.count, label: new Date(w.start * 864e5).toLocaleDateString('nl-NL', { day: 'numeric', month: 'numeric', timeZone: 'UTC' }) }));
-
-  const rows = el('ol', 'list', ...ranked.slice(0, showAll ? ranked.length : 5).map(t => el('li', '', press('row', () => open(t.n),
-    el('span', 'rank', String(t.rank)),
-    el('span', 'what', el('strong', '', `Trailer ${t.n}`), fresh(t), el('small', '', `${place(t.last)}, ${day(t.last.date)}`)),
-    el('span', 'value', times(t.count))))));
-  const more = ranked.length > 5
-    ? press('link', () => { showAll = !showAll; drawHome(); }, showAll ? 'Toon minder' : `Toon alle ${ranked.length}`)
-    : null;
+  const period = shown();
 
   const { spot, moment, far } = Stats.highlights(all);
   const item = (title, detail, value) => el('li', '', el('div', 'item', el('span', 'what', title, el('small', '', detail)), el('span', 'value', value)));
@@ -176,27 +213,38 @@ function drawHome() {
     far && item('Verste uit elkaar', `Trailer ${far.n}, hemelsbreed`, distance(far.km))
   ].filter(Boolean);
 
-  $('content').replaceChildren(
-    figures([['waarnemingen', String(all.length)], ['trailers', String(ranked.length)], ['deze week', String(weeks[7].count)]]),
-    ...newSince(),
-    ...block('Meest gezien', rows, ...(more ? [more] : [])),
+  $('summary').replaceChildren(
+    figures([['waarnemingen', String(period.length)], ['trailers', String(new Set(period.map(s => s.n)).size)], ['deze week', String(weeks[7].count)]]),
+    ...newSince());
+  drawList();
+  $('rest').replaceChildren(
     ...(notable.length ? block('Opvallend', el('ul', 'list', ...notable)) : []),
     ...block('Per week', el('div', 'chart', columns(weeks))));
 }
 
+// Only call while the home screen is visible: the heat layer cannot draw at size zero
 function drawMap() {
-  const points = all.filter(s => s.lat !== null);
+  const points = shown().filter(s => s.lat !== null);
   $('map').hidden = !points.length;
   if (!points.length) return;
-  map = baseMap('map');
-  // The page scrolls past the map, so the mouse wheel must not zoom it
-  map.scrollWheelZoom.disable();
+  if (map) map.invalidateSize();
+  else {
+    map = baseMap('map');
+    // The page scrolls past the map, so the mouse wheel must not zoom it
+    map.scrollWheelZoom.disable();
+    layer = L.layerGroup().addTo(map);
+  }
+  // A refresh without news keeps the zoom the reader chose
+  const key = JSON.stringify(points);
+  if (key === drawn) return;
+  drawn = key;
+  layer.clearLayers();
   fit(map, points);
   // maxZoom 7 keeps a single sighting visible when zoomed out over the whole country
-  L.heatLayer(points.map(s => [s.lat, s.lon, 1]), { radius: 28, blur: 20, maxZoom: 7, minOpacity: .45 }).addTo(map);
+  L.heatLayer(points.map(s => [s.lat, s.lon, 1]), { radius: 28, blur: 20, maxZoom: 7, minOpacity: .45 }).addTo(layer);
   for (const s of points) {
     L.circleMarker([s.lat, s.lon], { radius: 4, weight: 1.5, color: '#fff', fillColor: '#007aff', fillOpacity: 1 })
-      .bindPopup(popup(s)).addTo(map);
+      .bindPopup(popup(s)).addTo(layer);
   }
 }
 
@@ -244,7 +292,6 @@ function show() {
   $('home').hidden = !!trailer;
   $('passport').hidden = !trailer;
   if (trailer) drawPassport(trailer);
-  else if (map) map.invalidateSize();
   else drawMap();
   scrollTo(0, trailer ? 0 : homeScroll);
 }
@@ -255,36 +302,82 @@ function open(n) {
   show();
 }
 
-function start() {
+function render(sightings, note) {
+  const first = $('data').hidden;
+  all = sightings;
   ranked = Stats.ranking(all, today());
-  const latest = Stats.chronological(all).pop();
-  say(`Laatst gespot op ${when(latest)}`);
-  visit = remember();
+  say(`${note}Laatst gespot op ${when(Stats.chronological(all).pop())}`);
+  $('data').hidden = false;
   drawHome();
-  history.scrollRestoration = 'manual';
-  addEventListener('popstate', show);
-  show();
+  if (first) show();
+  else if (!$('home').hidden) drawMap();
 }
 
-async function load() {
+function clear(message) {
+  all = [];
+  ranked = [];
+  $('data').hidden = true;
+  $('passport').hidden = true;
+  $('home').hidden = false;
+  say(message);
+}
+
+// The last feed is kept per device, tied to the link, so the page opens without waiting
+const CACHE = 'trailer-spotter-data';
+function cache(action) {
+  try { return action(); } catch (err) { return null; }
+}
+
+let busy = false;
+async function refresh() {
   // Link format: #<deployment-id>.<read code>. The part after # is never sent to GitHub.
   const [, id, code] = location.hash.match(/^#([\w-]+)\.(.+)$/) || [];
   if (!id) return say('Deze link is niet compleet. Vraag om de volledige link.');
+  if (busy) return;
+  busy = true;
+  let data = null;
   try {
     const url = `https://script.google.com/macros/s/${id}/exec?read=${encodeURIComponent(decodeURIComponent(code))}`;
-    const data = await (await fetch(url)).json();
-    if (data.error) return say('Deze link werkt niet (meer). Vraag om een nieuwe.');
-    all = data.sightings;
-    if (!all.length) return say('Nog geen trailers gespot.');
-    start();
+    data = await (await fetch(url)).json();
   } catch (err) {
-    console.error(err);
-    say('Laden is niet gelukt. Probeer het later opnieuw.');
+    console.warn(err);
   }
+  busy = false;
+  if (data && data.error === 'auth') {
+    cache(() => localStorage.removeItem(CACHE));
+    return clear('Deze link werkt niet (meer). Vraag om een nieuwe.');
+  }
+  if (!data || !data.sightings) {
+    if (all.length) return render(all, 'Niet bijgewerkt. ');
+    return say('Laden is niet gelukt. Probeer het later opnieuw.');
+  }
+  cache(() => localStorage.setItem(CACHE, JSON.stringify({ link: location.hash, sightings: data.sightings })));
+  if (!data.sightings.length) return clear('Nog geen trailers gespot.');
+  all = data.sightings;
+  visit = remember();
+  render(data.sightings, '');
+}
+
+function start() {
+  history.scrollRestoration = 'manual';
+  addEventListener('popstate', () => { if (all.length) show(); });
+  for (const b of document.querySelectorAll('.segments button')) b.onclick = () => {
+    days = Number(b.dataset.days);
+    showAll = false;
+    for (const other of document.querySelectorAll('.segments button')) other.setAttribute('aria-pressed', String(other === b));
+    drawHome();
+    drawMap();
+  };
+  $('search').oninput = drawList;
+  // As an app on the home screen there is no reload button
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  const saved = cache(() => JSON.parse(localStorage.getItem(CACHE)));
+  if (saved && saved.link === location.hash && saved.sightings.length) render(saved.sightings, '');
+  refresh();
 }
 
 addEventListener('hashchange', () => location.reload());
-load();
+start();
 </script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 # Trailer Spotter
 
-"Hey Siri, trailer spotted" zet een waarneming in een Google Sheet; `index.html` (GitHub Pages) toont een heatmap, de meest geziene trailers, wat er nieuw is sinds je vorige bezoek, een paar opvallende feiten, een weekgrafiek en een paspoort per trailer (rekenwerk in `stats.js`). Deze repo bevat alleen code, geen data of sleutels.
+"Hey Siri, trailer spotted" zet een waarneming in een Google Sheet; `index.html` (GitHub Pages) toont een heatmap, de meest geziene trailers, wat er nieuw is sinds je vorige bezoek, een periodefilter, zoeken op nummer, een paar opvallende feiten, een weekgrafiek en een paspoort per trailer (rekenwerk in `stats.js`). Deze repo bevat alleen code, geen data of sleutels.
 
 ## Instellen
 
@@ -16,3 +16,7 @@
 `https://mschuur00.github.io/TrailerSpotter/#<deployment-id>.<READ_KEY>`
 
 Het deployment-id is het stuk tussen `/s/` en `/exec`. Wie de link heeft, ziet exacte plekken en tijden. Intrekken: wijzig `READ_KEY`.
+
+## Als app op de iPhone
+
+Open je link in Safari > Deel > Zet op beginscherm. De laatste gegevens worden op het toestel bewaard.
